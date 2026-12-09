@@ -22,11 +22,49 @@ raw_data <- read.csv(csv_path)
 
 # Why dont we create functions now for the data clean
 
-_mergeTime <- function(){}
+mergeTime <- function(data){
+  fmt   <- "%m/%d/%y %H:%M:%S"
+  start <- as.POSIXct(data$Start.Date, format = fmt, tz = "UTC")
+  end   <- as.POSIXct(data$End.Date,   format = fmt, tz = "UTC")
 
-liveCashClean <- function(){}
+  data %>%
+    mutate(Time = as.numeric(difftime(end, start, units = "hours")) - Break / 60) %>%
+    select(-Start.Date, -End.Date, -Break)
+}
 
-liveTourneyClean <- function(){}
+liveCashClean <- function(data){
+  # merge the time
+  dataM <- mergeTime(data)
+  
+  # Remove if: Tournament, Live == 0, Bankroll == Online
+  dataM %>%
+    filter(Type != "Tournament", Live != 0, Bankroll != "Online") %>%
+    select(-c(Live,
+              Tables,
+              Online.Net,
+              Tips,
+              Hands.Count,
+              Limit,
+              Game,
+              Bankroll,
+              Currency.Code,
+              Currency.Rate,
+              Antes,
+              Tournament.Type,
+              Tournament.Name,
+              Entry.fee,
+              Number.of.players,
+              Tournament.Features,
+              Position,
+              Comment)) %>%
+    mutate(Profit = Cashed.Out - Buyin)
+}
 
-allClean <- function(){}
+liveTourneyClean <- function(data){
+  # TODO: write this as I did with cash but for tourneys
+}
+
+allClean <- function(data){
+  # TODO: write this so I can see all data across live and online
+}
 
