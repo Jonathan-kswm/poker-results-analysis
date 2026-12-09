@@ -1,0 +1,3 @@
+# Copy this file to .Renviron and fill in the name of your sessions CSV
+# (a filename if it is in the project folder, or a full path if it is elsewhere).
+POKER_CSV=your_sessions_file.csv

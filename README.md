@@ -20,7 +20,7 @@ You need:
 - A CSV export of your session history, with the columns described under [Data](#data)
 - A `.Renviron` file giving the location of that CSV
 
-Create a file called `.Renviron` in the project folder containing:
+Copy `.Renviron.example` to `.Renviron` in the project folder and set:
 
 ```
 POKER_CSV=your_sessions_file.csv

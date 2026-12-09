@@ -1,6 +1,17 @@
 library(dplyr)
 
-raw_data <- read.csv("sessions_26_12_07-04_30_27.csv")
+# Re-read .Renviron so edits take effect without restarting R
+if (file.exists(".Renviron")) readRenviron(".Renviron")
+
+csv_path <- Sys.getenv("POKER_CSV")
+if (csv_path == "") {
+  stop("POKER_CSV is not set. Add `POKER_CSV=your_file.csv` to .Renviron (see .Renviron.example).")
+}
+if (!file.exists(csv_path)) {
+  stop("CSV file not found: ", csv_path)
+}
+
+raw_data <- read.csv(csv_path)
 
 # remove online games
 # change start and end date to hours
@@ -9,4 +20,13 @@ raw_data <- read.csv("sessions_26_12_07-04_30_27.csv")
 
 # create four tables of all data, psoc, home game, casino
 
-reduced_data <- filter_out(raw_data, .by = c("Tournament", "Online"))
+# Why dont we create functions now for the data clean
+
+_mergeTime <- function(){}
+
+liveCashClean <- function(){}
+
+liveTourneyClean <- function(){}
+
+allClean <- function(){}
+
