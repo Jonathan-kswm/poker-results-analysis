@@ -92,4 +92,74 @@ CashData$Location <- factor(CashData$Location)
 CashData$Blinds <- factor(CashData$Blinds)
 
 table(CashData$Location, CashData$Blinds)
+# I have a lot of games that have straddles, so I want to collect by stake
+# 0.05/0.1/0.2/0.5 0.1/0.2 0.1/0.2/0.5 0.1/0.2/0.5/1 0.2/0.5 0.2/0.5/1 are equivalent
 
+CashData <- eqivblinds(CashData,
+                       eqiv = c("0.01/0.02", "0.01/0.02/0.04"),
+                       target = "0.01/0.02") %>%
+            eqivblinds(eqiv = c("0.05/0.1/0.2/0.5", "0.1/0.2", "0.1/0.2/0.5", "0.1/0.2/0.5/1", "0.2/0.5", "0.2/0.5/1"),
+                       target = "0.1/0.2") %>%
+            profitBB()
+
+CashData$Blinds <- factor(CashData$Blinds)
+# we want to now plot:
+# split by location, colored by stake
+# profit against hours
+
+# before we do this we need to standadise across stakes so profit is in bb
+
+# one colour and shape per stake, sized from the data so none are ever NA
+stakes  <- levels(CashData$Blinds)
+colours <- rep_len(c("black", "blue", "red3", "darkgreen", "orange", "purple"),
+                   length(stakes))
+shapes  <- seq_along(stakes) - 1   # pch 0, 1, 2, 3, ...
+
+par(mfrow = c(1,3))
+
+for(location in c("Home Game", "Psoc", "Grosvenor Leeds")){   # Loop over 3 locations.
+
+  local <- CashData[CashData$Location == location, ]
+
+  plot(local$Time, local$Profit.BB,
+       col = colours[local$Blinds],
+       pch = shapes[local$Blinds],
+       xlim = range(CashData$Time), ylim = range(CashData$Profit.BB),
+       xlab = "Time (hours)", ylab = "Profit (BB)",
+       main = location)
+  legend("topleft", legend = stakes, col = colours, pch = shapes, cex = 0.7)
+}
+
+# from the graph we can start to see that a lm is inappropriate for this exactly
+# profit and hours are forming a bivariate normal distribution
+
+# TODO: write some code here that estimates the dist and overlays it on the graph
+
+# Lets insted look at cuml profit in BB vs cuml time in hours across the three 
+
+# Cumulative profit (BB) against cumulative hours, per location, coloured by stake.
+# Running totals are taken within each location, in the order the sessions
+# appear in the data. Points only, no joining lines.
+par(mfrow = c(1,3))
+
+cuml_by_loc <- lapply(c("Home Game", "Psoc", "Grosvenor Leeds"), function(location){
+  local <- CashData[CashData$Location == location, ]
+  local$Cuml.Time      <- cumsum(local$Time)
+  local$Cuml.Profit.BB <- cumsum(local$Profit.BB)
+  local
+})
+cuml_all <- do.call(rbind, cuml_by_loc)
+
+for (local in cuml_by_loc){
+  plot(local$Cuml.Time, local$Cuml.Profit.BB,
+       col = colours[local$Blinds],
+       pch = shapes[local$Blinds],
+       xlim = range(cuml_all$Cuml.Time),
+       ylim = range(cuml_all$Cuml.Profit.BB),
+       xlab = "Cumulative time (hours)", ylab = "Cumulative profit (BB)",
+       main = local$Location[1])
+  legend("topleft", legend = stakes, col = colours, pch = shapes, cex = 0.7)
+}
+
+# I would say that there is a pretty good linear relationship between the three
+# and we could propose a multi-level model for this data.

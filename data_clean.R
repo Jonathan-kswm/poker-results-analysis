@@ -32,6 +32,22 @@ mergeTime <- function(data){
     select(-Start.Date, -End.Date, -Break)
 }
 
+# Replace every Blinds value found in `eqiv` with `target`,
+# e.g. eqivblinds(data, eqiv = c("0.1/0.2", "0.1/0.2/0.5"), target = "0.2/0.5")
+eqivblinds <- function(data, eqiv = c(), target = "blind"){
+  blinds <- as.character(data$Blinds)
+  blinds[blinds %in% eqiv] <- target
+  data$Blinds <- blinds
+  data
+}
+
+# Add Profit.BB: Profit divided by the last number after the final slash
+# in Blinds (e.g. "0.1/0.2" -> 0.2, "0.1/0.2/0.5" -> 0.5).
+profitBB <- function(data){
+  bb <- as.numeric(sub("^.*/", "", as.character(data$Blinds)))
+  data %>% mutate(Profit.BB = Profit / bb)
+}
+
 liveCashClean <- function(data){
   # merge the time
   dataM <- mergeTime(data)
