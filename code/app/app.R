@@ -1,61 +1,54 @@
 library(shiny)
+library(ggplot2)
 
-# Template web app for poker session results.
-# Runs entirely in the browser via Shinylive (webR): an uploaded CSV is read
-# locally and is never sent to a server.
+# Poker Results Analysis web app.
+# Runs entirely in the browser via Shinylive (webR).
+
+# The simulation function lives in var_sim.R (same folder as this file).
+# It should define var_sim(input_text) and return a ggplot object.
+if (file.exists("var_sim.R")) source("var_sim.R")
 
 ui <- fluidPage(
-  titlePanel("Poker Results Analysis"),
-  sidebarLayout(
-    sidebarPanel(
-      fileInput("csv", "Upload your sessions CSV", accept = ".csv"),
-      uiOutput("column_picker")
-    ),
-    mainPanel(
-      uiOutput("upload_note"),
-      tabsetPanel(
-        tabPanel("Data",      tableOutput("data_head")),
-        tabPanel("Histogram", plotOutput("hist")),
-        tabPanel("Summary",   verbatimTextOutput("summary"))
+  tags$h1("Poker Results Analysis"),
+
+  tags$p(
+    "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod ",
+    "tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, ",
+    "quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo ",
+    "consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse ",
+    "cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non ",
+    "proident, sunt in culpa qui officia deserunt mollit anim id est laborum."
+  ),
+
+  # Text box with an attached button, styled like Shiny's file upload box
+  tags$div(
+    class = "form-group shiny-input-container",
+    style = "max-width: 400px;",
+    tags$label(`for` = "sim_input", "Simulation input"),
+    tags$div(
+      class = "input-group",
+      tags$input(id = "sim_input", type = "text", class = "form-control",
+                 placeholder = "Enter a value"),
+      tags$span(
+        class = "input-group-btn",
+        actionButton("simulate", "Simulate", class = "btn-default")
       )
     )
-  )
+  ),
+
+  plotOutput("sim_plot")
 )
 
 server <- function(input, output, session) {
 
-  data <- reactive({
-    req(input$csv)
-    read.csv(input$csv$datapath)
+  sim_result <- eventReactive(input$simulate, {
+    validate(need(exists("var_sim", mode = "function"),
+                  "var_sim() is not available yet: create code/app/var_sim.R."))
+    var_sim(input$sim_input)
   })
 
-  numeric_cols <- reactive({
-    names(Filter(is.numeric, data()))
-  })
-
-  output$upload_note <- renderUI({
-    if (is.null(input$csv)) {
-      p("Upload your sessions CSV to get started. The file stays in your browser.")
-    }
-  })
-
-  output$column_picker <- renderUI({
-    req(numeric_cols())
-    selectInput("column", "Numeric column", choices = numeric_cols())
-  })
-
-  output$data_head <- renderTable({
-    head(data(), 20)
-  })
-
-  output$hist <- renderPlot({
-    req(input$column)
-    hist(data()[[input$column]], main = input$column, xlab = input$column)
-  })
-
-  output$summary <- renderPrint({
-    req(input$column)
-    summary(data()[[input$column]])
+  output$sim_plot <- renderPlot({
+    sim_result()
   })
 }
 
