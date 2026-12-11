@@ -4,3 +4,4 @@
 .Ruserdata
 *.csv
 .Renviron
+_site/
