@@ -24,8 +24,8 @@ jobs:
         with:
           use-public-rspm: true
 
-      - name: Install shiny and shinylive
-        run: Rscript -e 'install.packages(c("shiny", "shinylive"))'
+      - name: Install shiny, shinylive and app packages
+        run: Rscript -e 'install.packages(c("shiny", "shinylive", "ggplot2"))'
 
       - name: Export app with Shinylive
         run: Rscript -e 'shinylive::export("code/app", "_site")'
