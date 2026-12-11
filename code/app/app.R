@@ -5,7 +5,7 @@ library(ggplot2)
 # Runs entirely in the browser via Shinylive (webR).
 
 # The simulation function lives in var_sim.R (same folder as this file).
-# It should define var_sim(input_text) and return a ggplot object.
+# It should define var_sim(winrate, ons_winrate, varience, n) and return a ggplot object.
 if (file.exists("var_sim.R")) source("var_sim.R")
 
 ui <- fluidPage(
@@ -20,19 +20,15 @@ ui <- fluidPage(
     "proident, sunt in culpa qui officia deserunt mollit anim id est laborum."
   ),
 
-  # Text box with an attached button, styled like Shiny's file upload box
+  # Simulation inputs in a centred box, with the Simulate button underneath
   tags$div(
-    class = "form-group shiny-input-container",
-    style = "max-width: 400px;",
-    tags$label(`for` = "sim_input", "Simulation input"),
-    tags$div(
-      class = "input-group",
-      tags$input(id = "sim_input", type = "text", class = "form-control",
-                 placeholder = "Enter a value"),
-      tags$span(
-        class = "input-group-btn",
-        actionButton("simulate", "Simulate", class = "btn-default")
-      )
+    style = "max-width: 400px; margin: 30px auto;",
+    wellPanel(
+      numericInput("winrate",     "winrate",     value = NA, width = "100%"),
+      numericInput("ons_winrate", "ons_winrate", value = NA, width = "100%"),
+      numericInput("varience",    "varience",    value = NA, width = "100%"),
+      numericInput("n",           "n",           value = NA, min = 1, step = 1, width = "100%"),
+      actionButton("simulate", "Simulate", class = "btn-primary", width = "100%")
     )
   ),
 
@@ -44,7 +40,12 @@ server <- function(input, output, session) {
   sim_result <- eventReactive(input$simulate, {
     validate(need(exists("var_sim", mode = "function"),
                   "var_sim() is not available yet: create code/app/var_sim.R."))
-    var_sim(input$sim_input)
+    validate(need(!anyNA(c(input$winrate, input$ons_winrate, input$varience, input$n)),
+                  "Fill in all four inputs, then press Simulate."))
+    var_sim(winrate     = input$winrate,
+            ons_winrate = input$ons_winrate,
+            varience    = input$varience,
+            n           = input$n)
   })
 
   output$sim_plot <- renderPlot({
