@@ -80,7 +80,12 @@ simulateVar <- function(winrate, obs_winrate = NA, standard_deviation, n) {
   worst_run <- which.min(final_profit)
 
   # Random colour for every run; best and worst are overridden
-  run_colours <- hcl(h = runif(NUMSIMS, 0, 360), c = 50, l = 70)
+  # Hues spread evenly round the wheel (not random, so no near-duplicates),
+  # saturated and darker so they stand out from the blue CI bands, with
+  # alternating lightness, then shuffled so neighbouring runs differ
+  hues <- seq(0, 360, length.out = NUMSIMS + 1)[-1]
+  light <- rep(c(35, 55, 45), length.out = NUMSIMS)
+  run_colours <- hcl(h = hues, c = 85, l = light)[sample.int(NUMSIMS)]
   run_colours[best_run] <- "green4"
   run_colours[worst_run] <- "red"
   names(run_colours) <- seq_len(NUMSIMS)
@@ -164,8 +169,11 @@ plotVarSim <- function(sim, show_lines = TRUE, show_ci = TRUE, show_obs = TRUE) 
   if (show_lines) {
     p <- p +
       geom_line(data = plot_data[!highlight, ],
-                aes(group = run, colour = run), linewidth = 0.7, alpha = 0.9) +
-      # best and worst drawn last so they sit on top
+                aes(group = run, colour = run), linewidth = 0.5, alpha = 0.75) +
+      # best and worst drawn last so they sit on top, with a white outline
+      # to lift them off the other runs
+      geom_line(data = plot_data[highlight, ], aes(group = run),
+                colour = "white", linewidth = 3.2) +
       geom_line(data = plot_data[highlight, ],
                 aes(group = run, colour = run), linewidth = 1.9) +
       scale_colour_manual(values = sim$run_colours, guide = "none")
