@@ -5,3 +5,4 @@
 *.csv
 .Renviron
 _site/
+.DS_Store

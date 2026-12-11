@@ -5,7 +5,7 @@ library(ggplot2)
 # Runs entirely in the browser via Shinylive (webR).
 
 # The simulation function lives in var_sim.R (same folder as this file).
-# It should define var_sim(winrate, ons_winrate, varience, n) and return a ggplot object.
+# It defines simulateVar(winrate, obs_winrate, standard_deviation, n), which returns a ggplot.
 if (file.exists("var_sim.R")) source("var_sim.R")
 
 ui <- fluidPage(
@@ -24,10 +24,10 @@ ui <- fluidPage(
   tags$div(
     style = "max-width: 400px; margin: 30px auto;",
     wellPanel(
-      numericInput("winrate",     "winrate",     value = NA, width = "100%"),
-      numericInput("ons_winrate", "ons_winrate", value = NA, width = "100%"),
-      numericInput("varience",    "varience",    value = NA, width = "100%"),
-      numericInput("n",           "n",           value = NA, min = 1, step = 1, width = "100%"),
+      numericInput("winrate",            "True winrate (bb/100)",       value = NA, width = "100%"),
+      numericInput("obs_winrate",        "Observed winrate (bb/100)",   value = NA, width = "100%"),
+      numericInput("standard_deviation", "Standard deviation (bb/100)", value = NA, min = 0, width = "100%"),
+      numericInput("n",                  "Number of hands (n)",         value = NA, min = 1, step = 1, width = "100%"),
       actionButton("simulate", "Simulate", class = "btn-primary", width = "100%")
     )
   ),
@@ -38,14 +38,16 @@ ui <- fluidPage(
 server <- function(input, output, session) {
 
   sim_result <- eventReactive(input$simulate, {
-    validate(need(exists("var_sim", mode = "function"),
-                  "var_sim() is not available yet: create code/app/var_sim.R."))
-    validate(need(!anyNA(c(input$winrate, input$ons_winrate, input$varience, input$n)),
-                  "Fill in all four inputs, then press Simulate."))
-    var_sim(winrate     = input$winrate,
-            ons_winrate = input$ons_winrate,
-            varience    = input$varience,
-            n           = input$n)
+    validate(need(exists("simulateVar", mode = "function"),
+                  "simulateVar() was not found: check code/app/var_sim.R."))
+    validate(need(!anyNA(c(input$winrate, input$standard_deviation, input$n)),
+                  "Fill in the true winrate, standard deviation and number of hands."))
+    validate(need(input$n >= 1, "Number of hands must be at least 1."))
+    validate(need(input$standard_deviation >= 0, "Standard deviation can't be negative."))
+    simulateVar(winrate            = input$winrate,
+                obs_winrate        = input$obs_winrate,   # optional: blank = no dashed line
+                standard_deviation = input$standard_deviation,
+                n                  = input$n)
   })
 
   output$sim_plot <- renderPlot({
