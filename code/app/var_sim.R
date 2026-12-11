@@ -80,29 +80,116 @@ simulateVar <- function(winrate, obs_winrate = NA, standard_deviation, n) {
   worst_run <- which.min(final_profit)
 
   # Random colour for every run; best and worst are overridden
-  run_colours <- hcl(h = runif(NUMSIMS, 0, 360), c = 50, l = 70)
+  # Hues spread evenly round the wheel (not random, so no near-duplicates),
+  # saturated and darker so they stand out from the blue CI bands, with
+  # alternating lightness, then shuffled so neighbouring runs differ
+  hues <- seq(0, 360, length.out = NUMSIMS + 1)[-1]
+  light <- rep(c(35, 55, 45), length.out = NUMSIMS)
+  run_colours <- hcl(h = hues, c = 85, l = light)[sample.int(NUMSIMS)]
   run_colours[best_run] <- "green4"
   run_colours[worst_run] <- "red"
   names(run_colours) <- seq_len(NUMSIMS)
 
   plot_data$run <- factor(plot_data$run, levels = seq_len(NUMSIMS))
-  highlight <- plot_data$run %in% c(best_run, worst_run)
 
-  p <- ggplot(plot_data, aes(x = cum_hands, y = cum_profit, group = run, colour = run)) +
-    geom_line(data = plot_data[!highlight, ], linewidth = 0.4, alpha = 0.7) +
-    # best and worst drawn last so they sit on top
-    geom_line(data = plot_data[highlight, ], linewidth = 1.4) +
-    scale_colour_manual(values = run_colours, guide = "none") +
-    geom_hline(yintercept = 0, colour = "grey40") +
-    labs(x = "Hands", y = "Profit (bb)",
-         title = paste0(NUMSIMS, " simulated runs of ", n, " hands at ", winrate, " bb/100")) +
-    theme_minimal()
+  # Return the simulation only; plotVarSim() draws it, so view options can
+  # change without re-simulating
+  list(plot_data   = plot_data,
+       run_colours = run_colours,
+       best_run    = best_run,
+       worst_run   = worst_run,
+       mean_vect   = mean_vect,
+       cov_mat     = cov_mat,
+       winrate     = winrate,
+       obs_winrate = obs_winrate,
+       n           = n,
+       NUMSIMS     = NUMSIMS)
+}
 
-  # Observed winrate line. obs_winrate is in bb/100, so profit = obs_winrate * hands / 100
-  if (!is.null(obs_winrate) && !is.na(obs_winrate)) {
-    p <- p + geom_abline(slope = obs_winrate / 100, intercept = 0,
-                         linetype = "dashed", linewidth = 0.8)
+# Confidence bands from the bivariate normal, using Mahalanobis distance.
+# After k sessions the cumulative (hands, profit) ~ N(k*mu, k*Sigma), so the
+# level-a region is the ellipse (x - k*mu)' (k*Sigma)^-1 (x - k*mu) <= qchisq(a, 2).
+# At a fixed hands value h, that ellipse spans
+#   k*mu_P + beta*(h - k*mu_H) +/- sqrt(k * var_{P|H} * (r^2 - (h - k*mu_H)^2 / (k*var_H)))
+# The band is the envelope (max/min over k) of all these ellipses.
+ciBands <- function(mean_vect, cov_mat, n, levels = c(0.25, 0.50, 0.75, 0.95),
+                    n_hands = 300, n_k = 400) {
+  mu_h <- mean_vect[1]
+  mu_p <- mean_vect[2]
+  var_h <- cov_mat[1, 1]
+  beta <- cov_mat[1, 2] / var_h
+  cond_var <- cov_mat[2, 2] - cov_mat[1, 2]^2 / var_h
+
+  h <- seq(0, n, length.out = n_hands)
+  k <- seq(1e-3, n / mu_h * 1.5 + 3, length.out = n_k)
+  H <- matrix(h, nrow = n_hands, ncol = n_k)
+  K <- matrix(k, nrow = n_hands, ncol = n_k, byrow = TRUE)
+  dH <- H - K * mu_h
+  centre <- K * mu_p + beta * dH
+  dist_h <- dH^2 / (K * var_h)   # hands part of the Mahalanobis distance
+
+  bands <- lapply(levels, function(a) {
+    r2 <- qchisq(a, df = 2)
+    arg <- r2 - dist_h
+    half <- sqrt(K * cond_var * pmax(arg, 0))
+    upper <- ifelse(arg >= 0, centre + half, -Inf)
+    lower <- ifelse(arg >= 0, centre - half,  Inf)
+    data.frame(hands = h,
+               ymin = apply(lower, 1, min),
+               ymax = apply(upper, 1, max),
+               level = a)
+  })
+  bands <- do.call(rbind, bands)
+  bands[is.finite(bands$ymin) & is.finite(bands$ymax), ]
+}
+
+plotVarSim <- function(sim, show_lines = TRUE, show_ci = TRUE, show_obs = TRUE) {
+  plot_data <- sim$plot_data
+  highlight <- plot_data$run %in% c(sim$best_run, sim$worst_run)
+
+  p <- ggplot(plot_data, aes(x = cum_hands, y = cum_profit))
+
+  # CI bands sit underneath everything; widest level drawn first
+  if (show_ci) {
+    bands <- ciBands(sim$mean_vect, sim$cov_mat, sim$n)
+    lvls <- sort(unique(bands$level), decreasing = TRUE)
+    bands$level <- factor(paste0(round(bands$level * 100), "%"),
+                          levels = paste0(round(lvls * 100), "%"))
+    fills <- colorRampPalette(c("#e6eef8", "#7fa3d1"))(length(lvls))
+    names(fills) <- levels(bands$level)
+    p <- p +
+      geom_ribbon(data = bands,
+                  aes(x = hands, ymin = ymin, ymax = ymax, fill = level),
+                  inherit.aes = FALSE) +
+      scale_fill_manual(values = fills, name = "Confidence level")
   }
 
-  p
+  p <- p + geom_hline(yintercept = 0, colour = "grey40")
+
+  if (show_lines) {
+    p <- p +
+      geom_line(data = plot_data[!highlight, ],
+                aes(group = run, colour = run), linewidth = 0.5, alpha = 0.75) +
+      # best and worst drawn last so they sit on top, with a white outline
+      # to lift them off the other runs
+      geom_line(data = plot_data[highlight, ], aes(group = run),
+                colour = "white", linewidth = 3.2) +
+      geom_line(data = plot_data[highlight, ],
+                aes(group = run, colour = run), linewidth = 1.9) +
+      scale_colour_manual(values = sim$run_colours, guide = "none")
+  }
+
+  # Observed winrate line. obs_winrate is in bb/100, so profit = obs_winrate * hands / 100
+  obs <- sim$obs_winrate
+  if (show_obs && !is.null(obs) && !is.na(obs)) {
+    p <- p + geom_abline(slope = obs / 100, intercept = 0,
+                         linetype = "dashed", linewidth = 1, colour = "black")
+  }
+
+  p +
+    labs(x = "Hands", y = "Profit (bb)",
+         title = paste0(sim$NUMSIMS, " simulated runs of ", sim$n,
+                        " hands at ", sim$winrate, " bb/100")) +
+    theme_minimal() +
+    theme(legend.position = "bottom")
 }
