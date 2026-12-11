@@ -1,4 +1,5 @@
 library(dplyr)
+library(lme4)
 
 CashData <- liveCashClean(raw_data)
 
@@ -163,3 +164,78 @@ for (local in cuml_by_loc){
 
 # I would say that there is a pretty good linear relationship between the three
 # and we could propose a multi-level model for this data.
+
+# Three-level model of cumulative profit (BB) against cumulative time (hours):
+#   level 1: sessions
+#   level 2: stake, nested within location
+#   level 3: location
+#
+# The slope of cumulative profit on cumulative time is a win rate in BB/hour,
+# so the model gives an overall win rate (fixed effect), a deviation for each
+# location, and a further deviation for each stake at that location.
+#
+# For a stake's slope to be its own win rate, the running totals must be
+# taken within each location x stake (not within location, as in the plot
+# above), so every stake's line starts from zero.
+cuml_ls <- CashData %>%
+  group_by(Location, Blinds) %>%
+  mutate(Cuml.Time      = cumsum(Time),
+         Cuml.Profit.BB = cumsum(Profit.BB)) %>%
+  ungroup() %>%
+  droplevels()
+
+# Zero hours played means zero profit, so the lines go through the origin:
+# no fixed or random intercepts, only slopes.
+# (0 + Cuml.Time | Location/Blinds) expands to
+#   (0 + Cuml.Time | Location) + (0 + Cuml.Time | Location:Blinds)
+three_level_model <- lmer(Cuml.Profit.BB ~ 0 + Cuml.Time +
+                            (0 + Cuml.Time | Location/Blinds),
+                          data = cuml_ls)
+
+summary(three_level_model)
+
+# overall win rate (BB/hour) with a 95% Wald interval
+fixef(three_level_model)
+confint(three_level_model, parm = "Cuml.Time", method = "Wald")
+
+# share of between-group slope variance at each level
+VarCorr(three_level_model)
+
+# win rate at each location, and at each stake within each location
+# (fixed effect + random effects, i.e. the shrunken group estimates)
+coef(three_level_model)$Location
+coef(three_level_model)$`Blinds:Location`
+
+# Plot each location's sessions with the fitted line for each stake.
+stake_rates <- coef(three_level_model)$`Blinds:Location`
+locations   <- levels(cuml_ls$Location)
+
+par(mfrow = c(1, length(locations)))
+
+for (location in locations){
+  local <- cuml_ls[cuml_ls$Location == location, ]
+
+  plot(local$Cuml.Time, local$Cuml.Profit.BB,
+       col = colours[local$Blinds],
+       pch = shapes[local$Blinds],
+       xlim = c(0, max(cuml_ls$Cuml.Time)),
+       ylim = range(c(0, cuml_ls$Cuml.Profit.BB)),
+       xlab = "Cumulative time (hours)", ylab = "Cumulative profit (BB)",
+       main = location)
+
+  for (stake in unique(as.character(local$Blinds))){
+    rate <- stake_rates[paste(stake, location, sep = ":"), "Cuml.Time"]
+    abline(a = 0, b = rate, col = colours[match(stake, stakes)], lwd = 2)
+  }
+
+  legend("topleft", legend = stakes, col = colours, pch = shapes, cex = 0.7)
+}
+
+# Caveats:
+# - With only a handful of locations, the location-level variance is poorly
+#   estimated (it may come out as 0, giving a "singular fit" message).
+# - Points on a cumulative curve are not independent: each one contains all
+#   the sessions before it, so the residuals are strongly autocorrelated and
+#   the standard errors above are too small. The slopes are still sensible
+#   win-rate estimates, but treat the intervals as optimistic.
+
