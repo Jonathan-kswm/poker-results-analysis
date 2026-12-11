@@ -32,12 +32,19 @@ ui <- fluidPage(
     )
   ),
 
-  plotOutput("sim_plot")
+  # Plot area: always on the page, centred, and kept square (height = width)
+  tags$div(
+    style = "max-width: 600px; margin: 0 auto 30px auto; border: 1px solid #ddd;",
+    plotOutput("sim_plot", height = "auto")
+  )
 )
 
 server <- function(input, output, session) {
 
-  sim_result <- eventReactive(input$simulate, {
+  sim_result <- eventReactive(input$simulate, ignoreNULL = FALSE, {
+    # Before Simulate is first pressed, show an empty plot
+    if (is.null(input$simulate) || input$simulate == 0) return(ggplot() + theme_void())
+
     validate(need(exists("simulateVar", mode = "function"),
                   "simulateVar() was not found: check code/app/var_sim.R."))
     validate(need(!anyNA(c(input$winrate, input$standard_deviation, input$n)),
@@ -50,9 +57,10 @@ server <- function(input, output, session) {
                 n                  = input$n)
   })
 
+  # Height follows the plot's current width, so it stays square at any screen size
   output$sim_plot <- renderPlot({
     sim_result()
-  })
+  }, height = function() session$clientData$output_sim_plot_width)
 }
 
 shinyApp(ui, server)
