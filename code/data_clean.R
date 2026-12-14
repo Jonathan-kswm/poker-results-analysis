@@ -48,6 +48,14 @@ profitBB <- function(data){
   data %>% mutate(Profit.BB = Profit / bb)
 }
 
+# Add Buyin.BB and Cashed.Out.BB: Buyin and Cashed.Out divided by the big blind,
+# found the same way as in profitBB.
+buyinCashOutBB <- function(data){
+  bb <- as.numeric(sub("^.*/", "", as.character(data$Blinds)))
+  data %>% mutate(Buyin.BB = Buyin / bb,
+                  Cashed.Out.BB = Cashed.Out / bb)
+}
+
 liveCashClean <- function(data){
   # merge the time
   dataM <- mergeTime(data)
