@@ -322,27 +322,34 @@ shuffle_plot <- ggplot(earlier, aes(x = theta, y = density,
 
 print(shuffle_plot)
 
-# Sufficiency check: all four orders must end on the same mean
-last_means <- sapply(shuffle_tables, function(tab) tail(tab$Mean, 1))
+# Sufficiency check: all four orders must end on the same Beta(a, b)
+final_params <- sapply(shuffle_tables, function(tab){
+  as.numeric(regmatches(tail(tab$Posterior, 1),
+                        gregexpr("[0-9]+", tail(tab$Posterior, 1)))[[1]])
+})
+rownames(final_params) <- c("a", "b")
 
-if (all(abs(last_means - last_means[1]) < 1e-12)){
-  message("Sufficiency verified: all 4 final means are the same (",
-          sprintf("%.4f", last_means[1]), ")")
+if (all(final_params == final_params[, 1])){
+  message("Sufficiency verified: all 4 orders give the final posterior Beta(",
+          final_params["a", 1], ",", final_params["b", 1], ")")
 } else {
-  warning("Sufficiency check failed: final means differ: ",
-          paste(names(last_means), sprintf("%.4f", last_means), collapse = ", "))
+  warning("Sufficiency check failed: final posteriors differ: ",
+          paste0(colnames(final_params), " Beta(", final_params["a", ], ",",
+                 final_params["b", ], ")", collapse = ", "))
 }
 
 # CI for theta
 # (theta0.025, theta 0.975)
 n <- length(won)
 xbar <- mean(won)
-s <- var(won)
+s <- sd(won)
 margin <- qt(0.975, df =n-1) * s/sqrt(n)
 low <- xbar - margin
 high <- xbar + margin
 
-cat("95% CI for Theta: (",low," ,", high,")")
+
+cat("Frequentest 95% CI for the mean (win %): (",low," ,", high,")")
+cat("95% Posterior Interval: (", thing <- qbeta(p =0.025, 1+ ObsSessWoL$won, 1+ ObsSessWoL$loss),",",thing <- qbeta(p =0.975, 1+ ObsSessWoL$won, 1+ ObsSessWoL$loss),")")
 
 # ---- B2: Sessions per month ----
 # Bayesian notes, Chapter 5. Uses: CashData, month (made in (a))
