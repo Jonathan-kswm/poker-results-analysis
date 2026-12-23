@@ -359,6 +359,30 @@ cat("95% Posterior Interval: (", thing <- qbeta(p =0.025, 1+ ObsSessWoL$won, 1+ 
 # (d) Compare the interval for the rate with the predictive interval for next month.
 # (e) Compare the mean and the variance of the counts. If the variance is much larger, the Poisson model is a bad fit.
 
+# There is no real way of doing this with my data, as I cannot get the mean to roughly be the varience
+
+# Same clean as CashData, but keeping Start.Date and End.Date
+SessionData <- liveCashClean(read.csv("examples/strong_winner.csv"), keep_dates = TRUE) %>%
+  eqivblinds(eqiv = c("0.01/0.02", "0.01/0.02/0.04"),
+             target = "0.01/0.02") %>%
+  eqivblinds(eqiv = c("0.05/0.1/0.2/0.5", "0.1/0.2", "0.1/0.2/0.5", "0.1/0.2/0.5/1", "0.2/0.5", "0.2/0.5/1"),
+             target = "0.1/0.2") %>%
+  profitBB() %>%
+  buyinCashOutBB() %>%
+  # Keep 2025 sessions only
+  filter(format(as.Date(Start.Date, format = "%m/%d/%y"), "%Y") == "2025") %>%
+  # Month (1-12) taken from the start date, which replaces both date columns
+  mutate(Month = as.integer(format(as.Date(Start.Date, format = "%m/%d/%y"), "%m"))) %>%
+  select(-Start.Date, -End.Date)
+
+# Sessions in each month of 2025, including months with zero sessions
+month_table <- table(Month = factor(SessionData$Month, levels = 1:12, labels = month.abb))
+
+print(month_table)
+
+
+
+
 
 # ---- B3: Days between visits ----
 # Bayesian notes, Chapter 6. Uses: Location, gap and censored (made in (a))

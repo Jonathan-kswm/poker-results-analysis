@@ -22,14 +22,18 @@ raw_data <- read.csv(csv_path)
 
 # Why dont we create functions now for the data clean
 
-mergeTime <- function(data){
+# keep_dates = TRUE leaves Start.Date and End.Date as they are in the raw data
+mergeTime <- function(data, keep_dates = FALSE){
   fmt   <- "%m/%d/%y %H:%M:%S"
   start <- as.POSIXct(data$Start.Date, format = fmt, tz = "UTC")
   end   <- as.POSIXct(data$End.Date,   format = fmt, tz = "UTC")
 
-  data %>%
+  data <- data %>%
     mutate(Time = as.numeric(difftime(end, start, units = "hours")) - Break / 60) %>%
-    select(-Start.Date, -End.Date, -Break)
+    select(-Break)
+
+  if (!keep_dates) data <- select(data, -Start.Date, -End.Date)
+  data
 }
 
 # Replace every Blinds value found in `eqiv` with `target`,
@@ -56,9 +60,9 @@ buyinCashOutBB <- function(data){
                   Cashed.Out.BB = Cashed.Out / bb)
 }
 
-liveCashClean <- function(data){
+liveCashClean <- function(data, keep_dates = FALSE){
   # merge the time
-  dataM <- mergeTime(data)
+  dataM <- mergeTime(data, keep_dates)
   
   # Remove if: Tournament, Live == 0, Bankroll == Online
   dataM %>%
