@@ -46,7 +46,6 @@ ObsSessWoL <- data.frame(won = sum(won == 1), loss = sum(won == 0))
 # Say I win 30% of the time
 a_loss <- 20 * 0.3
 b_loss <- 20 * 0.7 
-# the prior beleif is that theta = 0.3 follows a uniform distribution
 # given this as a prior we use the posterior beta(a_loss + y, b_loss + n - y)
 # this comes from 4.6
 
@@ -153,34 +152,51 @@ summary_table <- data.frame(
 )
 print(summary_table, row.names = FALSE)
 
-# One panel per weight. Black is Beta(64,42): the data with a uniform Beta(1,1) prior
-cols <- c("red", "blue", "darkgreen")
+# One panel per weight. Solid = posterior, dashed = prior
+# Black is Beta(64,42): the data with a uniform Beta(1,1) prior
 grid <- seq(0, 1, by = 0.001)
-data_only <- dbeta(grid, 1 + ObsSessWoL$won, 1 + ObsSessWoL$loss)
+data_label <- "Data only: Beta(64,42)"
 
-par(mfrow = c(2, 2))
-for (w in weights){
-  panel <- results[results$weight == w, ]
-  dens <- sapply(1:nrow(panel), function(i) dbeta(grid, panel$a_post[i], panel$b_post[i]))
+curves <- do.call(rbind, lapply(1:nrow(results), function(i){
+  r <- results[i, ]
+  pct <- paste0(r$rate * 100, "%")
+  rbind(
+    data.frame(theta = grid, density = dbeta(grid, r$a_post, r$b_post),
+               curve = paste("Posterior", pct), weight = r$weight),
+    data.frame(theta = grid, density = dbeta(grid, r$a, r$b),
+               curve = paste("Prior", pct), weight = r$weight)
+  )
+}))
 
-  plot(grid, data_only,
-       type = "l",
-       col = "black",
-       lwd = 2,
-       ylim = c(0, 1.1 * max(dens, data_only)),
-       xlab = "theta",
-       ylab = "Beta Density",
-       main = paste("Prior weight:", w, "sessions"))
-  matlines(grid, dens, lty = 1, col = cols)
-  legend("topleft",
-         legend = c(paste0("Prior ", panel$rate * 100, "%"), "Data only: Beta(64,42)"),
-         col = c(cols, "black"),
-         lty = 1,
-         lwd = c(1, 1, 1, 2),
-         cex = 0.7,
-         bty = "n")
-}
-par(mfrow = c(1, 1))
+data_only <- expand.grid(theta = grid, weight = weights)
+data_only$density <- dbeta(data_only$theta, 1 + ObsSessWoL$won, 1 + ObsSessWoL$loss)
+data_only$curve <- data_label
+curves <- rbind(curves, data_only)
+
+curve_levels <- c(paste0("Posterior ", rates * 100, "%"),
+                  paste0("Prior ", rates * 100, "%"),
+                  data_label)
+curves$curve <- factor(curves$curve, levels = curve_levels)
+curves$panel <- factor(paste("Prior weight:", curves$weight, "sessions"),
+                       levels = paste("Prior weight:", weights, "sessions"))
+
+cols <- setNames(c(rep(c("red", "blue", "darkgreen"), 2), "black"), curve_levels)
+line_types <- setNames(c(rep("solid", 3), rep("dashed", 3), "solid"), curve_levels)
+
+prior_post_plot <- ggplot(curves, aes(x = theta, y = density,
+                                      colour = curve, linetype = curve)) +
+  geom_line(aes(linewidth = curve == data_label)) +
+  facet_wrap(~ panel, ncol = 2, scales = "free_y") +
+  scale_colour_manual(name = NULL, values = cols) +
+  scale_linetype_manual(name = NULL, values = line_types) +
+  scale_linewidth_manual(values = c(0.5, 1), guide = "none") +
+  labs(x = "theta", y = "Beta Density") +
+  theme_bw() +
+  theme(legend.position = "bottom") +
+  guides(colour = guide_legend(nrow = 3), linetype = guide_legend(nrow = 3))
+
+print(prior_post_plot)
+
 
 
 # ---- B2: Sessions per month ----
