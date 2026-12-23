@@ -197,7 +197,152 @@ prior_post_plot <- ggplot(curves, aes(x = theta, y = density,
 
 print(prior_post_plot)
 
+# d session by session updating
+# assume a beta(1,1) prior
 
+times_won <- 0
+times_lost <- 0
+n_sessions <- length(won)
+grid <- seq(0, 1, by = 0.001)
+
+updates <- vector("list", n_sessions)
+densities <- vector("list", n_sessions)
+
+for (i in 1:n_sessions){
+  if (won[i] == 1){
+    times_won <- times_won + 1
+  } else {
+    times_lost <- times_lost + 1
+  }
+
+  a <- 1 + times_won
+  b <- 1 + times_lost
+
+  updates[[i]] <- data.frame(
+    Session = i,
+    Result = ifelse(won[i] == 1, "Won", "Lost"),
+    Posterior = sprintf("Beta(%d,%d)", a, b),
+    Mean = a / (a + b),
+    Mode = (a - 1) / (a + b - 2),
+    Variance = a * b / ((a + b)^2 * (a + b + 1))
+  )
+  densities[[i]] <- data.frame(session = i, theta = grid, density = dbeta(grid, a, b))
+}
+
+# Table of the posterior after every session
+update_table <- do.call(rbind, updates)
+print(format(update_table, digits = 4, scientific = FALSE), row.names = FALSE)
+
+# Every fifth posterior as a colour gradient, the final one in black
+densities <- do.call(rbind, densities)
+every_fifth <- densities[densities$session %% 5 == 0 & densities$session < n_sessions, ]
+final <- densities[densities$session == n_sessions, ]
+
+update_plot <- ggplot(every_fifth, aes(x = theta, y = density, group = session)) +
+  geom_line(aes(colour = session)) +
+  geom_line(data = final, colour = "black", linewidth = 1) +
+  scale_colour_gradient(name = "Session", low = "gold", high = "darkred") +
+  labs(title = "Session by session updating from a Beta(1,1) prior",
+       subtitle = paste("Every fifth posterior; black is the final one, after session", n_sessions),
+       x = "theta",
+       y = "Beta Density") +
+  theme_bw()
+
+print(update_plot)
+
+# Shuffle the order of the sessions: the final posterior must not change
+set.seed(1)   # the same three shuffles every run
+orders <- list("Original" = won,
+               "Shuffle 1" = sample(won),
+               "Shuffle 2" = sample(won),
+               "Shuffle 3" = sample(won))
+
+shuffle_tables <- list()
+shuffle_densities <- list()
+
+for (name in names(orders)){
+  x <- orders[[name]]
+  times_won <- 0
+  times_lost <- 0
+  rows <- vector("list", length(x))
+
+  for (i in 1:length(x)){
+    if (x[i] == 1){
+      times_won <- times_won + 1
+    } else {
+      times_lost <- times_lost + 1
+    }
+
+    a <- 1 + times_won
+    b <- 1 + times_lost
+
+    rows[[i]] <- data.frame(
+      Session = i,
+      Result = ifelse(x[i] == 1, "Won", "Lost"),
+      Posterior = sprintf("Beta(%d,%d)", a, b),
+      Mean = a / (a + b),
+      Mode = (a - 1) / (a + b - 2),
+      Variance = a * b / ((a + b)^2 * (a + b + 1))
+    )
+
+    # keep every fifth posterior and the final one for the plot
+    if (i %% 5 == 0 | i == length(x)){
+      shuffle_densities[[paste(name, i)]] <- data.frame(
+        order = name, session = i, theta = grid, density = dbeta(grid, a, b))
+    }
+  }
+  shuffle_tables[[name]] <- do.call(rbind, rows)
+}
+
+# One table for each shuffle (the original is update_table above)
+for (name in names(orders)[-1]){
+  cat("\n", name, "\n")
+  print(format(shuffle_tables[[name]], digits = 4, scientific = FALSE), row.names = FALSE)
+}
+
+# Each order has its own colour, fading from light (early) to solid (late)
+shuffle_densities <- do.call(rbind, shuffle_densities)
+shuffle_densities$order <- factor(shuffle_densities$order, levels = names(orders))
+earlier <- shuffle_densities[shuffle_densities$session < n_sessions, ]
+final <- shuffle_densities[shuffle_densities$session == n_sessions &
+                             shuffle_densities$order == "Original", ]
+
+shuffle_plot <- ggplot(earlier, aes(x = theta, y = density,
+                                    group = interaction(order, session))) +
+  geom_line(aes(colour = order, alpha = session)) +
+  geom_line(data = final, aes(group = session), colour = "black", linewidth = 1) +
+  scale_colour_manual(name = "Order",
+                      values = c("darkorange", "blue", "darkgreen", "purple")) +
+  scale_alpha_continuous(name = "Session", range = c(0.2, 1)) +
+  labs(title = "Updating in the original order and three shuffled orders",
+       subtitle = "Every fifth posterior; black is the final one, shared by all four orders",
+       x = "theta",
+       y = "Beta Density") +
+  theme_bw()
+
+print(shuffle_plot)
+
+# Sufficiency check: all four orders must end on the same mean
+last_means <- sapply(shuffle_tables, function(tab) tail(tab$Mean, 1))
+
+if (all(abs(last_means - last_means[1]) < 1e-12)){
+  message("Sufficiency verified: all 4 final means are the same (",
+          sprintf("%.4f", last_means[1]), ")")
+} else {
+  warning("Sufficiency check failed: final means differ: ",
+          paste(names(last_means), sprintf("%.4f", last_means), collapse = ", "))
+}
+
+# CI for theta
+# (theta0.025, theta 0.975)
+n <- length(won)
+xbar <- mean(won)
+s <- var(won)
+margin <- qt(0.975, df =n-1) * s/sqrt(n)
+low <- xbar - margin
+high <- xbar + margin
+
+cat("95% CI for Theta: (",low," ,", high,")")
 
 # ---- B2: Sessions per month ----
 # Bayesian notes, Chapter 5. Uses: CashData, month (made in (a))
