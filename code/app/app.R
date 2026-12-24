@@ -8,6 +8,10 @@ library(ggplot2)
 # simulateVar() runs the simulation; plotVarSim() draws it with the chosen view options.
 if (file.exists("var_sim.R")) source("var_sim.R")
 
+# markupBB(), markupCashFromStats() and plotMarkup() for the mark up calculator
+# live in markup.R
+source("markup.R")
+
 # Loading spinner shown over the plot while a simulation runs, and the
 # Simulate button disabled until it finishes
 loading_css <- "
@@ -52,6 +56,20 @@ loading_css <- "
   }
   .toggle-switch input[type=checkbox]:checked { background: #337ab7; }
   .toggle-switch input[type=checkbox]:checked::before { transform: translateX(16px); }
+  /* BB / £ switch: the unit is written on the circle itself */
+  .unit-switch { display: flex; justify-content: flex-end; }
+  .unit-switch .checkbox { margin: 0; }
+  .unit-switch.toggle-switch input[type=checkbox] {
+    width: 60px; height: 32px; border-radius: 16px; background: #337ab7;
+  }
+  .unit-switch.toggle-switch input[type=checkbox]::before {
+    content: 'BB'; width: 26px; height: 26px;
+    color: #333; font-size: 12px; font-weight: bold;
+    line-height: 26px; text-align: center;
+  }
+  .unit-switch.toggle-switch input[type=checkbox]:checked::before {
+    content: '£'; font-size: 16px; transform: translateX(28px);
+  }
 "
 
 loading_js <- "
@@ -119,6 +137,60 @@ ui <- fluidPage(
       tags$div(class = "toggle-switch",
                checkboxInput("show_obs", "Observed winrate", value = TRUE))
     )
+  ),
+
+  tags$h2("Cash Game Mark Up Calculator", style = "text-align: center;"),
+
+  # Mark up inputs, with space for the result underneath
+  tags$div(
+    style = "max-width: 400px; margin: 30px auto;",
+    wellPanel(
+      # Off = BB, on = £
+      tags$div(class = "toggle-switch unit-switch",
+               checkboxInput("markup_in_pounds", label = NULL, value = FALSE)),
+      conditionalPanel(
+        "!input.markup_in_pounds",
+        numericInput("markup_winrate",      "Winrate (BB/100)",    value = NA, width = "100%"),
+        numericInput("markup_deal_hands",   "Deal hands",          value = NA, min = 1, step = 1, width = "100%"),
+        numericInput("markup_stake",        "Total stake (BB)",    value = NA, min = 0, width = "100%"),
+        numericInput("markup_sd",           "SD (BB/100, optional)", value = NA, min = 0, width = "100%"),
+        numericInput("markup_sample_hands", "Sample hands (optional)", value = NA, min = 1, step = 1, width = "100%"),
+        tags$label("Output"),
+        tags$div(
+          style = "min-height: 60px; padding: 10px; background: white; border: 1px solid #ddd; border-radius: 4px;",
+          uiOutput("markup_result")
+        )
+      ),
+      conditionalPanel(
+        "input.markup_in_pounds",
+        numericInput("cash_winrate",        "Winrate (£/hour)",         value = NA, width = "100%"),
+        numericInput("cash_sd",             "SD (£, for one hour)",     value = NA, min = 0, width = "100%"),
+        numericInput("cash_sample_hours",   "Hours played (sample)",    value = NA, min = 0, width = "100%"),
+        numericInput("cash_deal_hours",     "Deal hours",               value = NA, min = 0, width = "100%"),
+        numericInput("cash_stake",          "Total stake (£)",          value = NA, min = 0, width = "100%"),
+        numericInput("cash_investor_share", "Investor's share (%)",     value = 50, min = 0, max = 100, width = "100%"),
+        numericInput("cash_edge_split",     "Edge kept by player (%)",  value = 50, min = 0, max = 100, width = "100%"),
+        helpText("Use results from one game type (blind level) only."),
+        tags$label("Output"),
+        tags$div(
+          style = "min-height: 60px; padding: 10px; background: white; border: 1px solid #ddd; border-radius: 4px;",
+          uiOutput("cash_result")
+        )
+      )
+    )
+  ),
+
+  # Price of each share of the stake, in the selected unit
+  tags$div(
+    style = "max-width: 600px; margin: 0 auto 30px auto;",
+    conditionalPanel(
+      "input.markup_in_pounds",
+      style = "text-align: center;",
+      radioButtons("cash_markup_type", "Markup shown in the chart", inline = TRUE,
+                   choices = c("Breakeven" = "breakeven", "Shared" = "shared", "Careful" = "careful"),
+                   selected = "shared")
+    ),
+    plotOutput("markup_plot", height = "450px")
   )
 )
 
@@ -149,6 +221,108 @@ server <- function(input, output, session) {
                show_ci    = isTRUE(input$show_ci),
                show_obs   = isTRUE(input$show_obs))   # no line if no observed winrate was given
   },height = function() session$clientData$output_sim_plot_width)
+
+  # BB mode: recalculates as soon as the three required inputs are filled in
+  markup_bb <- reactive({
+    req(!is.na(input$markup_winrate),
+        !is.na(input$markup_deal_hands),
+        !is.na(input$markup_stake))
+    validate(need(input$markup_deal_hands > 0, "Deal hands must be more than 0."))
+    validate(need(input$markup_stake > 0, "Total stake must be more than 0."))
+    validate(need(is.na(input$markup_sd) || input$markup_sd >= 0,
+                  "Standard deviation can't be negative."))
+    validate(need(is.na(input$markup_sample_hands) || input$markup_sample_hands > 0,
+                  "Sample hands must be more than 0."))
+
+    markupBB(winrate       = input$markup_winrate,
+             hands_in_deal = input$markup_deal_hands,
+             total_stake   = input$markup_stake,
+             sd            = input$markup_sd,
+             sample_hands  = input$markup_sample_hands)
+  })
+
+  output$markup_result <- renderUI({
+    result <- markup_bb()
+    tagList(
+      tags$div(sprintf("Markup: %.3f", result$markup)),
+      if (!is.na(result$SE))
+        tags$div(sprintf("Winrate standard error: %.2f BB/100", result$SE))
+    )
+  })
+
+  # £ mode: needs every input, and keeps the function's warnings to show on the page
+  markup_cash <- reactive({
+    req(!is.na(input$cash_winrate),
+        !is.na(input$cash_sd),
+        !is.na(input$cash_sample_hours),
+        !is.na(input$cash_deal_hours),
+        !is.na(input$cash_stake))
+    validate(need(input$cash_sd >= 0, "Standard deviation can't be negative."))
+    validate(need(input$cash_sample_hours > 0, "Hours played must be more than 0."))
+    validate(need(input$cash_deal_hours > 0, "Deal hours must be more than 0."))
+    validate(need(input$cash_stake > 0, "Total stake must be more than 0."))
+    is_percent <- function(x) !is.na(x) && x >= 0 && x <= 100
+    validate(need(is_percent(input$cash_investor_share),
+                  "Investor's share must be from 0 to 100%."))
+    validate(need(is_percent(input$cash_edge_split),
+                  "Edge kept by player must be from 0 to 100%."))
+
+    warnings <- character(0)
+    result <- withCallingHandlers(
+      markupCashFromStats(mu             = input$cash_winrate,
+                          sigma          = input$cash_sd,
+                          total_hours    = input$cash_sample_hours,
+                          deal_hours     = input$cash_deal_hours,
+                          total_stake    = input$cash_stake,
+                          investor_share = input$cash_investor_share / 100,
+                          edge_split     = input$cash_edge_split / 100),
+      warning = function(w) {
+        # Swap the function's variable names for the wording used on the page
+        msg <- sub("^mu ", "Winrate ", conditionMessage(w))
+        msg <- sub("^careful_markup ", "Careful markup ", msg)
+        warnings <<- c(warnings, msg)
+        invokeRestart("muffleWarning")
+      })
+    result$markups <- c(breakeven = result$breakeven_markup,
+                        shared    = result$shared_markup,
+                        careful   = result$careful_markup)
+    result$warnings <- warnings
+    result
+  })
+
+  output$cash_result <- renderUI({
+    result <- markup_cash()
+    pounds <- function(x) {
+      paste0(if (x < 0) "-", "£", format(round(abs(x), 2), nsmall = 2, big.mark = ",", scientific = FALSE))
+    }
+    result_row <- function(label, type) {
+      tags$tr(tags$td(label),
+              tags$td(sprintf("%.3f", result$markups[[type]])),
+              tags$td(pounds(result$investor_price[[type]])))
+    }
+    tagList(
+      tags$table(
+        class = "table table-condensed",
+        tags$thead(tags$tr(tags$th(""), tags$th("Markup"), tags$th("Investor pays"))),
+        tags$tbody(result_row("Breakeven", "breakeven"),
+                   result_row("Shared", "shared"),
+                   result_row("Careful", "careful"))
+      ),
+      tags$div(paste0("Winrate standard error: ", pounds(result$se), "/hour")),
+      lapply(result$warnings, function(w) tags$div(class = "text-danger", w))
+    )
+  })
+
+  output$markup_plot <- renderPlot({
+    in_pounds <- isTRUE(input$markup_in_pounds)
+    # Input errors already show in the output box, so just leave the plot blank
+    result <- tryCatch(if (in_pounds) markup_cash() else markup_bb(),
+                       shiny.silent.error = function(e) req(FALSE))
+    markup <- if (in_pounds) result$markups[[input$cash_markup_type]] else result$markup
+    validate(need(markup > 0, "No price to show: this markup is 0 or less."))
+    if (in_pounds) plotMarkup(markup, input$cash_stake, unit = "£")
+    else plotMarkup(markup, input$markup_stake, unit = "BB")
+  })
 }
 
 shinyApp(ui, server)
