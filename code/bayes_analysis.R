@@ -1,7 +1,6 @@
 # ---- data setup ----
 library(dplyr)
 library(lme4)
-library(scatterplot3d)
 library(ggplot2)
 source("code/data_clean.R")
 
