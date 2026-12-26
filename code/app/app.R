@@ -29,17 +29,28 @@ loading_css <- "
   }
   @keyframes sim-spin { to { transform: rotate(360deg); } }
 
-  /* Plot and options box side by side, centred */
-  #plot_row {
-    display: flex; flex-wrap: wrap; justify-content: center;
-    align-items: flex-start; gap: 20px; margin: 0 auto 30px auto;
+  /* Inputs in a column on the left, results on the right.
+     On narrow screens the results wrap underneath the inputs. */
+  .tool_row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 30px; margin: 20px 0 30px 0; }
+  .input_col { flex: 0 0 300px; }
+  .result_col { flex: 1 1 0; min-width: 0; }
+  .result_col > * { max-width: 600px; margin-left: auto; margin-right: auto; }
+  @media (max-width: 767px) {
+    .input_col, .result_col { flex: 1 1 100%; }
   }
-  #plot_box { flex: 1 1 400px; max-width: 600px; border: 1px solid #ddd; }
+  #plot_box { border: 1px solid #ddd; }
+  /* Graph options in a row just below the graph */
   #options_box {
-    flex: 0 0 200px; aspect-ratio: 1 / 1; box-sizing: border-box;
-    padding: 15px; border: 1px solid #ddd; border-radius: 4px; background: #f5f5f5;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0 25px;
+    margin-top: 15px; padding: 5px 15px;
+    border: 1px solid #ddd; border-radius: 4px; background: #f5f5f5;
   }
-  #options_box h4 { margin-top: 0; }
+  #options_box h4 { flex: 0 0 100%; margin: 10px 0 0 0; }
+  #options_box .form-group { width: auto; margin-bottom: 0; }
+  .output_box {
+    min-height: 60px; padding: 10px; margin-bottom: 20px;
+    background: white; border: 1px solid #ddd; border-radius: 4px;
+  }
 
   /* Checkboxes styled as on/off toggle switches */
   .toggle-switch .checkbox { margin: 12px 0; }
@@ -91,106 +102,113 @@ loading_js <- "
   });
 "
 
-ui <- fluidPage(
-  tags$head(tags$style(HTML(loading_css)), tags$script(HTML(loading_js))),
+# One tab per tool in a bar at the top of the page
+ui <- navbarPage(
+  title = "Poker Results Analysis",
+  collapsible = TRUE,   # tabs fold into a menu button on narrow screens
+  header = tags$head(tags$style(HTML(loading_css)), tags$script(HTML(loading_js))),
 
-  tags$h1("Poker Results Analysis"),
+  tabPanel(
+    "Variance Simulator",
 
-  tags$p(
-    "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod ",
-    "tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, ",
-    "quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo ",
-    "consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse ",
-    "cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non ",
-    "proident, sunt in culpa qui officia deserunt mollit anim id est laborum."
-  ),
-
-  # Simulation inputs in a centred box, with the Simulate button underneath
-  tags$div(
-    style = "max-width: 400px; margin: 30px auto;",
-    wellPanel(
-      numericInput("winrate",            "True winrate (BB/100)",       value = NA, width = "100%"),
-      numericInput("obs_winrate",        "Observed winrate (BB/100)",   value = NA, width = "100%"),
-      numericInput("standard_deviation", "Standard deviation (BB/100)", value = NA, min = 0, width = "100%"),
-      numericInput("n",                  "Number of hands (n)",         value = NA, min = 1, step = 1, width = "100%"),
-      actionButton("simulate", "Simulate", class = "btn-primary", width = "100%")
-    )
-  ),
-
-  # Plot (square, height = width) with a square options box to its right.
-  # On narrow screens the options box wraps underneath the plot.
-  tags$div(
-    id = "plot_row",
-    tags$div(
-      id = "plot_box",
-      plotOutput("sim_plot", height = "auto"),
-      tags$div(id = "sim_spinner", tags$div(class = "circle"))
+    tags$p(
+      "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod ",
+      "tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, ",
+      "quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo ",
+      "consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse ",
+      "cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non ",
+      "proident, sunt in culpa qui officia deserunt mollit anim id est laborum."
     ),
-    # View options redraw the current simulation without re-running it
+
     tags$div(
-      id = "options_box",
-      tags$h4("Options"),
-      tags$div(class = "toggle-switch",
-               checkboxInput("show_lines", "Simulated runs", value = TRUE)),
-      tags$div(class = "toggle-switch",
-               checkboxInput("show_ci", "Distribution overlay", value = TRUE)),
-      tags$div(class = "toggle-switch",
-               checkboxInput("show_obs", "Observed winrate", value = TRUE))
-    )
-  ),
-
-  tags$h2("Cash Game Mark Up Calculator", style = "text-align: center;"),
-
-  # Mark up inputs, with space for the result underneath
-  tags$div(
-    style = "max-width: 400px; margin: 30px auto;",
-    wellPanel(
-      # Off = BB, on = £
-      tags$div(class = "toggle-switch unit-switch",
-               checkboxInput("markup_in_pounds", label = NULL, value = FALSE)),
-      conditionalPanel(
-        "!input.markup_in_pounds",
-        numericInput("markup_winrate",      "Winrate (BB/100)",    value = NA, width = "100%"),
-        numericInput("markup_deal_hands",   "Deal hands",          value = NA, min = 1, step = 1, width = "100%"),
-        numericInput("markup_stake",        "Total stake (BB)",    value = NA, min = 0, width = "100%"),
-        numericInput("markup_sd",           "SD (BB/100, optional)", value = NA, min = 0, width = "100%"),
-        numericInput("markup_sample_hands", "Sample hands (optional)", value = NA, min = 1, step = 1, width = "100%"),
-        tags$label("Output"),
-        tags$div(
-          style = "min-height: 60px; padding: 10px; background: white; border: 1px solid #ddd; border-radius: 4px;",
-          uiOutput("markup_result")
+      class = "tool_row",
+      tags$div(
+        class = "input_col",
+        wellPanel(
+          numericInput("winrate",            "True winrate (BB/100)",       value = NA, width = "100%"),
+          numericInput("obs_winrate",        "Observed winrate (BB/100)",   value = NA, width = "100%"),
+          numericInput("standard_deviation", "Standard deviation (BB/100)", value = NA, min = 0, width = "100%"),
+          numericInput("n",                  "Number of hands (n)",         value = NA, min = 1, step = 1, width = "100%"),
+          actionButton("simulate", "Simulate", class = "btn-primary", width = "100%")
         )
       ),
-      conditionalPanel(
-        "input.markup_in_pounds",
-        numericInput("cash_winrate",        "Winrate (£/hour)",         value = NA, width = "100%"),
-        numericInput("cash_sd",             "SD (£, for one hour)",     value = NA, min = 0, width = "100%"),
-        numericInput("cash_sample_hours",   "Hours played (sample)",    value = NA, min = 0, width = "100%"),
-        numericInput("cash_deal_hours",     "Deal hours",               value = NA, min = 0, width = "100%"),
-        numericInput("cash_stake",          "Total stake (£)",          value = NA, min = 0, width = "100%"),
-        numericInput("cash_investor_share", "Investor's share (%)",     value = 50, min = 0, max = 100, width = "100%"),
-        numericInput("cash_edge_split",     "Edge kept by player (%)",  value = 50, min = 0, max = 100, width = "100%"),
-        helpText("Use results from one game type (blind level) only."),
-        tags$label("Output"),
+      tags$div(
+        class = "result_col",
+        # Square plot (height = width)
         tags$div(
-          style = "min-height: 60px; padding: 10px; background: white; border: 1px solid #ddd; border-radius: 4px;",
-          uiOutput("cash_result")
+          id = "plot_box",
+          plotOutput("sim_plot", height = "auto"),
+          tags$div(id = "sim_spinner", tags$div(class = "circle"))
+        ),
+        # View options redraw the current simulation without re-running it
+        tags$div(
+          id = "options_box",
+          tags$h4("Options"),
+          tags$div(class = "toggle-switch",
+                   checkboxInput("show_lines", "Simulated runs", value = TRUE)),
+          tags$div(class = "toggle-switch",
+                   checkboxInput("show_ci", "Distribution overlay", value = TRUE)),
+          tags$div(class = "toggle-switch",
+                   checkboxInput("show_obs", "Observed winrate", value = TRUE))
         )
       )
     )
   ),
 
-  # Price of each share of the stake, in the selected unit
-  tags$div(
-    style = "max-width: 600px; margin: 0 auto 30px auto;",
-    conditionalPanel(
-      "input.markup_in_pounds",
-      style = "text-align: center;",
-      radioButtons("cash_markup_type", "Markup shown in the chart", inline = TRUE,
-                   choices = c("Breakeven" = "breakeven", "Shared" = "shared", "Careful" = "careful"),
-                   selected = "shared")
-    ),
-    plotOutput("markup_plot", height = "450px")
+  tabPanel(
+    "Markup Calculator",
+
+    tags$h2("Cash Game Mark Up Calculator", style = "text-align: center;"),
+
+    tags$div(
+      class = "tool_row",
+      tags$div(
+        class = "input_col",
+        wellPanel(
+          # Off = BB, on = £
+          tags$div(class = "toggle-switch unit-switch",
+                   checkboxInput("markup_in_pounds", label = NULL, value = FALSE)),
+          conditionalPanel(
+            "!input.markup_in_pounds",
+            numericInput("markup_winrate",      "Winrate (BB/100)",    value = NA, width = "100%"),
+            numericInput("markup_deal_hands",   "Deal hands",          value = NA, min = 1, step = 1, width = "100%"),
+            numericInput("markup_stake",        "Total stake (BB)",    value = NA, min = 0, width = "100%"),
+            numericInput("markup_sd",           "SD (BB/100, optional)", value = NA, min = 0, width = "100%"),
+            numericInput("markup_sample_hands", "Sample hands (optional)", value = NA, min = 1, step = 1, width = "100%")
+          ),
+          conditionalPanel(
+            "input.markup_in_pounds",
+            numericInput("cash_winrate",        "Winrate (£/hour)",         value = NA, width = "100%"),
+            numericInput("cash_sd",             "SD (£, for one hour)",     value = NA, min = 0, width = "100%"),
+            numericInput("cash_sample_hours",   "Hours played (sample)",    value = NA, min = 0, width = "100%"),
+            numericInput("cash_deal_hours",     "Deal hours",               value = NA, min = 0, width = "100%"),
+            numericInput("cash_stake",          "Total stake (£)",          value = NA, min = 0, width = "100%"),
+            numericInput("cash_investor_share", "Investor's share (%)",     value = 50, min = 0, max = 100, width = "100%"),
+            numericInput("cash_edge_split",     "Edge kept by player (%)",  value = 50, min = 0, max = 100, width = "100%"),
+            helpText("Use results from one game type (blind level) only.")
+          )
+        )
+      ),
+      # Result, then the price of each share of the stake, in the selected unit
+      tags$div(
+        class = "result_col",
+        tags$div(
+          tags$label("Output"),
+          conditionalPanel("!input.markup_in_pounds",
+                           tags$div(class = "output_box", uiOutput("markup_result"))),
+          conditionalPanel("input.markup_in_pounds",
+                           tags$div(class = "output_box", uiOutput("cash_result")))
+        ),
+        conditionalPanel(
+          "input.markup_in_pounds",
+          style = "text-align: center;",
+          radioButtons("cash_markup_type", "Markup shown in the chart", inline = TRUE,
+                       choices = c("Breakeven" = "breakeven", "Shared" = "shared", "Careful" = "careful"),
+                       selected = "shared")
+        ),
+        plotOutput("markup_plot", height = "450px")
+      )
+    )
   )
 )
 
